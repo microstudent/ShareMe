@@ -35,7 +35,7 @@
 ```text
 ShareMe/
 ├── app/                   # Android 客户端（SyncClock + Wi-Fi Direct + RTSP/WebSocket）
-├── web/                   # Web 客户端（零依赖 Web Audio + BroadcastChannel / LAN / Cloudflare Workers）
+├── web/                   # Web 客户端（零依赖 Web Audio + Cloudflare Workers / 本地 WebSocket）
 ├── libstreaming/          # Android RTSP / RTP 音频流模块
 ├── AndroidAsync/          # Android WebSocket / HTTP 库
 ├── bouncyfastscroller/    # Android 列表快速滚动组件
@@ -44,7 +44,7 @@ ShareMe/
 ```
 
 ### 快速开始
-- **Web（在线体验）**：直接访问你的 GitHub Pages `/playground/shareme/`（已接入 Cloudflare Workers + Durable Objects）。
+- **Web（在线体验）**：[https://blog.51kwin.com/playground/shareme/](https://blog.51kwin.com/playground/shareme/)（已接入 Cloudflare Workers + Durable Objects）。
 - **Web（本地局域网 / 零后端）**：
   ```bash
   cd web
@@ -78,10 +78,11 @@ See [CORE_DESIGN.md](CORE_DESIGN.md) for details.
 
 ### Structure
 - `app/` — Android app (`SyncClock`, Wi-Fi Direct, RTSP/WebSocket)
-- `web/` — Zero-dependency Web app (`AudioBufferSourceNode`, `BroadcastChannel`, LAN server, Cloudflare Worker)
+- `web/` — Zero-dependency Web app (`AudioBufferSourceNode`, WebSocket, LAN server, Cloudflare Worker)
 - `libstreaming/`, `AndroidAsync/`, `bouncyfastscroller/` — Android modules
 
 ### Quick Start
+- **Web (live demo)**: [https://blog.51kwin.com/playground/shareme/](https://blog.51kwin.com/playground/shareme/)
 - **Web (local LAN)**: `cd web && node server.mjs` (or run `node test-sync.mjs` for unit tests)
 - **Android**: `./gradlew assembleDebug` (JDK 17+, Android SDK 34)
 
