@@ -2,30 +2,45 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ShareMe Web — 硬件时钟锁相音乐同步播放器</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#07090f" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="ShareMe" />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./icon.svg" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <title>ShareMe — Synchronized Stereo Audio</title>
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
-    <div class="bg-orb orb-1"></div>
-    <div class="bg-orb orb-2"></div>
+    <div class="ambient">
+      <div class="glow glow-a"></div>
+      <div class="glow glow-b"></div>
+      <div class="glow glow-c"></div>
+    </div>
 
-    <main class="app">
+    <main class="shell">
       <header class="topbar">
         <div class="brand">
-          <div class="logo-dot">♫</div>
-          <div>
-            <h1>ShareMe <span class="badge">Web</span></h1>
-            <p class="subtitle">AudioContext 硬件时钟锁相 · NTP 校时 + 独立双声道</p>
+          <img src="./icon.svg" class="brand-mark" alt="ShareMe" />
+          <div class="brand-copy">
+            <h1>ShareMe</h1>
+            <p>硬件时钟锁相 · 独立双声道同步播放</p>
           </div>
+        </div>
+        <div class="live-pill">
+          <span class="pulse-dot"></span>
+          <span>WebSocket Sync</span>
         </div>
       </header>
 
       <!-- 配对界面 -->
-      <section id="pairView" class="card pair-card">
-        <div class="pair-header">
+      <section id="pairView" class="surface pair-view">
+        <div class="pair-intro">
+          <span class="eyebrow">Instant Pairing</span>
           <h2>输入 4 位房间口令</h2>
-          <p id="modeHint">多台设备输入相同口令自动配对，先加入者自动成为 Host</p>
+          <p id="modeHint">输入相同口令自动配对，先加入者成为主控（Host）</p>
         </div>
 
         <div class="pin-display" id="pinDisplay" aria-live="polite">
@@ -36,95 +51,112 @@
         </div>
 
         <div class="dialpad" id="dialpad">
-          <button type="button" data-key="1">1</button>
-          <button type="button" data-key="2">2</button>
-          <button type="button" data-key="3">3</button>
-          <button type="button" data-key="4">4</button>
-          <button type="button" data-key="5">5</button>
-          <button type="button" data-key="6">6</button>
-          <button type="button" data-key="7">7</button>
-          <button type="button" data-key="8">8</button>
-          <button type="button" data-key="9">9</button>
-          <button type="button" data-key="clear" class="key-muted">清空</button>
-          <button type="button" data-key="0">0</button>
-          <button type="button" data-key="back" class="key-muted">⌫</button>
+          <button type="button" data-key="1"><span>1</span></button>
+          <button type="button" data-key="2"><span>2</span></button>
+          <button type="button" data-key="3"><span>3</span></button>
+          <button type="button" data-key="4"><span>4</span></button>
+          <button type="button" data-key="5"><span>5</span></button>
+          <button type="button" data-key="6"><span>6</span></button>
+          <button type="button" data-key="7"><span>7</span></button>
+          <button type="button" data-key="8"><span>8</span></button>
+          <button type="button" data-key="9"><span>9</span></button>
+          <button type="button" data-key="clear" class="key-ghost"><span>清空</span></button>
+          <button type="button" data-key="0"><span>0</span></button>
+          <button type="button" data-key="back" class="key-ghost"><span>⌫</span></button>
         </div>
 
-        <p class="status-text" id="pairStatus">提示：可直接按键盘数字键，输满 4 位自动进入房间</p>
+        <p class="pair-status" id="pairStatus">支持键盘数字键输入 · iPhone 可「添加到主屏幕」作为 App 使用</p>
       </section>
 
-      <!-- 播放界面 -->
-      <section id="playerView" class="player-grid hidden">
-        <div class="card now-playing">
-          <div class="room-bar">
-            <div class="room-meta">
-              <span class="room-chip">房间 <strong id="roomPinLabel">----</strong></span>
-              <span class="role-chip" id="roleBadge">Client</span>
-              <span class="peer-chip"><strong id="peerCount">1</strong> 台设备在线</span>
+      <!-- 播放主界面 -->
+      <section id="playerView" class="workspace hidden">
+        <div class="surface player-card">
+          <div class="room-header">
+            <div class="room-pills">
+              <span class="chip">房间 <strong id="roomPinLabel">----</strong></span>
+              <span class="chip role-chip" id="roleBadge">Client</span>
+              <span class="chip"><strong id="peerCount">1</strong> 台在线</span>
             </div>
             <div class="room-actions">
-              <button id="becomeHostBtn" class="ghost-btn hidden" type="button">设为主控</button>
-              <button id="leaveRoomBtn" class="ghost-btn" type="button">离开房间</button>
+              <button id="becomeHostBtn" class="btn-subtle hidden" type="button">设为主控</button>
+              <button id="leaveRoomBtn" class="btn-subtle" type="button">离开</button>
             </div>
           </div>
 
-          <div class="track-hero">
-            <div class="vinyl" id="vinylDisc">
-              <div class="vinyl-center">♪</div>
+          <div class="hero">
+            <div class="artwork" id="vinylDisc">
+              <div class="artwork-ring"></div>
+              <div class="artwork-core">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <path d="M9 18V5l12-2v13" stroke-linecap="round" stroke-linejoin="round" />
+                  <circle cx="6" cy="18" r="3" />
+                  <circle cx="18" cy="16" r="3" />
+                </svg>
+              </div>
             </div>
-            <div class="track-info">
+
+            <div class="hero-meta">
               <h2 id="trackTitle">选择一首曲目开始同步播放</h2>
               <p id="trackArtist">AudioBuffer 硬件调度 · 零卡顿零 seek 震荡</p>
-              <div class="progress-wrap">
-                <span id="currentTime">0:00</span>
+
+              <div class="scrubber">
+                <span id="currentTime" class="mono">0:00</span>
                 <input id="seekBar" type="range" min="0" max="100" value="0" step="0.1" />
-                <span id="totalTime">0:00</span>
+                <span id="totalTime" class="mono">0:00</span>
               </div>
-              <div class="controls">
-                <button id="prevBtn" class="icon-btn" type="button" title="上一首">⏮</button>
-                <button id="playPauseBtn" class="play-btn" type="button" title="播放 / 暂停">▶</button>
-                <button id="nextBtn" class="icon-btn" type="button" title="下一首">⏭</button>
+
+              <div class="transport">
+                <button id="prevBtn" class="ctrl-btn" type="button" aria-label="上一首">
+                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+                </button>
+                <button id="playPauseBtn" class="play-btn" type="button" aria-label="播放 / 暂停">▶</button>
+                <button id="nextBtn" class="ctrl-btn" type="button" aria-label="下一首">
+                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
+                </button>
               </div>
             </div>
           </div>
 
-          <!-- 独立双声道音量控制 + 本机输出延迟补偿 -->
-          <div class="mixer">
-            <div class="mixer-head">
-              <h3>独立双声道音量控制</h3>
-              <div class="presets">
-                <button type="button" class="preset-btn" data-l="100" data-r="0">仅左声道</button>
-                <button type="button" class="preset-btn active" data-l="100" data-r="100">立体声</button>
-                <button type="button" class="preset-btn" data-l="0" data-r="100">仅右声道</button>
+          <!-- 立体声分离调音台 -->
+          <div class="panel">
+            <div class="panel-head">
+              <h3>立体声声道</h3>
+              <div class="segmented">
+                <button type="button" class="preset-btn" data-l="100" data-r="0">仅左</button>
+                <button type="button" class="preset-btn active" data-l="100" data-r="100">双声道</button>
+                <button type="button" class="preset-btn" data-l="0" data-r="100">仅右</button>
               </div>
             </div>
-            <div class="channel-row">
-              <span class="ch-label">L 左声道</span>
+
+            <div class="meter-row">
+              <span class="label">L</span>
               <input id="leftVol" type="range" min="0" max="100" value="100" />
-              <span class="ch-val" id="leftVolVal">100%</span>
+              <span class="val mono" id="leftVolVal">100%</span>
               <div class="vu"><div class="vu-bar" id="vuLeft"></div></div>
             </div>
-            <div class="channel-row">
-              <span class="ch-label">R 右声道</span>
+
+            <div class="meter-row">
+              <span class="label">R</span>
               <input id="rightVol" type="range" min="0" max="100" value="100" />
-              <span class="ch-val" id="rightVolVal">100%</span>
-              <div class="vu"><div class="vu-bar" id="vuRight"></div></div>
+              <span class="val mono" id="rightVolVal">100%</span>
+              <div class="vu"><div class="vu-bar vu-r" id="vuRight"></div></div>
             </div>
+
             <div class="latency-row">
-              <span class="ch-label">延迟补偿</span>
+              <span class="label">补偿</span>
               <input id="latencyOffset" type="range" min="-200" max="200" value="0" step="5" />
-              <span class="ch-val" id="latencyOffsetVal">+0 ms</span>
-              <button id="latencyResetBtn" class="preset-btn" type="button">归零</button>
+              <span class="val mono" id="latencyOffsetVal">+0 ms</span>
+              <button id="latencyResetBtn" class="btn-tiny" type="button">归零</button>
             </div>
-            <p class="latency-hint">提示：用「Precision Click Track」节拍器测试，可微调本机 DAC / 蓝牙输出延迟差。</p>
+            <p class="hint">两台手机分别设为「仅左」「仅右」即可组成双声道音箱；用「Precision Click Track」微调蓝牙/扬声器延迟。</p>
           </div>
         </div>
 
-        <aside class="side-stack">
-          <div class="card">
-            <div class="section-head">
+        <aside class="sidebar">
+          <div class="surface side-card">
+            <div class="panel-head">
               <h3>播放列表</h3>
-              <label class="upload-btn">
+              <label class="upload-pill">
                 + 添加音频
                 <input id="fileInput" type="file" accept="audio/*" hidden />
               </label>
@@ -132,27 +164,26 @@
             <ul id="playlist" class="playlist"></ul>
           </div>
 
-          <div class="card diagnostics">
-            <h3>实时同步诊断</h3>
-            <div class="stats-grid">
+          <div class="surface side-card">
+            <div class="panel-head">
+              <h3>同步遥测</h3>
+              <span class="sync-badge" id="statSyncState">空闲</span>
+            </div>
+            <div class="stats">
               <div class="stat">
-                <span class="stat-label">RTT 延迟</span>
-                <strong id="statRtt">-- ms</strong>
+                <span>RTT 延迟</span>
+                <strong class="mono" id="statRtt">-- ms</strong>
               </div>
               <div class="stat">
-                <span class="stat-label">时钟偏移</span>
-                <strong id="statOffset">-- ms</strong>
+                <span>相对时差</span>
+                <strong class="mono" id="statOffset">-- ms</strong>
               </div>
               <div class="stat">
-                <span class="stat-label">相对漂移</span>
-                <strong id="statDrift">-- ms</strong>
-              </div>
-              <div class="stat">
-                <span class="stat-label">同步状态</span>
-                <strong id="statSyncState">空闲</strong>
+                <span>当前漂移</span>
+                <strong class="mono" id="statDrift">-- ms</strong>
               </div>
             </div>
-            <div class="peers-box">
+            <div class="peers">
               <h4>在线设备</h4>
               <ul id="peerList" class="peer-list"></ul>
             </div>

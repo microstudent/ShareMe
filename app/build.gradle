@@ -15,11 +15,6 @@ android {
         versionName "1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         multiDexEnabled true
-        javaCompileOptions {
-            annotationProcessorOptions {
-                arguments = [AROUTER_MODULE_NAME: project.getName()]
-            }
-        }
     }
     buildTypes {
         release {
@@ -56,7 +51,6 @@ dependencies {
     implementation 'com.github.bumptech.glide:glide:4.8.0'
     kapt 'com.github.bumptech.glide:compiler:4.8.0'
     implementation 'androidx.recyclerview:recyclerview:1.0.0'
-    implementation 'com.github.chrisbanes:PhotoView:2.3.0'
     api 'jp.wasabeef:blurry:4.0.1'
     implementation 'androidx.cardview:cardview:1.0.0'
     implementation 'androidx.legacy:legacy-support-v4:1.0.0'
@@ -69,14 +63,6 @@ dependencies {
     api 'com.xw.repo:bubbleseekbar:3.20-lite'
     implementation 'de.hdodenhof:circleimageview:2.1.0'
     implementation "org.jetbrains.kotlin:kotlin-stdlib-jdk7:$kotlin_version"
-    implementation 'com.github.instacart.truetime-android:library-extension-rx:3.4'
-    implementation 'com.squareup.retrofit2:retrofit:2.4.0'
-    implementation 'com.squareup.okhttp3:okhttp:3.11.0'
-    implementation 'com.squareup.retrofit2:adapter-rxjava2:2.4.0'
-    implementation 'com.squareup.retrofit2:converter-scalars:2.4.0'
-    implementation "org.jetbrains.anko:anko:$anko_version"
-    implementation 'com.alibaba:arouter-api:1.4.1'
-    kapt 'com.alibaba:arouter-compiler:1.2.2'
     implementation 'com.uber.autodispose:autodispose:1.0.0'
     implementation 'com.uber.autodispose:autodispose-android-archcomponents:1.0.0'
     implementation 'com.uber.autodispose:autodispose-ktx:1.0.0'

@@ -53,14 +53,7 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
-        <receiver
-            android:name="com.instacart.library.truetime.BootCompletedBroadcastReceiver"
-            android:exported="true"
-            tools:node="merge" />
-
         <activity android:name=".ui.activity.SettingActivity" />
-        <activity android:name=".ui.activity.LoginActivity"></activity>
-        <activity android:name=".ui.activity.SearchActivity"></activity>
     </application>
 
 </manifest>
