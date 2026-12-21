@@ -63,7 +63,7 @@ import io.realm.RealmObject;
 
 public class MusicServerService extends AbsMusicService implements WebSocket.StringCallback, PlaytimeProvider, AudioListContract.View, OnCompletionListener, OnPreparedListener {
     private static final String TAG = "MusicServerService";
-    public static final int SYNC_SIGNAL_OFFSET = 500;//同步信号发送的间隔，millsec
+    public static final int SYNC_SIGNAL_OFFSET = 1000;//锚点健康检查间隔，millsec
     private AudioPlayer mAudioPlayer = null;
 
     private CompositeDisposable mCompositeDisposable;
@@ -202,6 +202,21 @@ public class MusicServerService extends AbsMusicService implements WebSocket.Str
 
     @Override
     public void onStringAvailable(String s) {
+        JsonObject object = mGson.fromJson(s, JsonObject.class);
+        JsonElement type = object != null ? object.get("type") : null;
+        if (type != null && type.getAsInt() == Message.TYPE_NTP_PING) {
+            long t1 = SystemClock.elapsedRealtime();
+            Message<List<Long>> pingMsg = GsonUtils.fromJsonArray(mGson, s, Long.class);
+            if (pingMsg != null && pingMsg.getObject() != null && !pingMsg.getObject().isEmpty()) {
+                long t0 = pingMsg.getObject().get(0);
+                List<Long> reply = new ArrayList<>(3);
+                reply.add(t0);
+                reply.add(t1);
+                reply.add(SystemClock.elapsedRealtime());
+                sendToClients(mGson.toJson(new Message<>(Message.TYPE_NTP_PONG, reply)));
+            }
+            return;
+        }
         Observable.just(s).observeOn(AndroidSchedulers.mainThread())
                 .subscribe(new Consumer<String>() {
                     @Override
@@ -210,20 +225,11 @@ public class MusicServerService extends AbsMusicService implements WebSocket.Str
                         JsonElement type = object.get("type");
                         if (type != null) {
                             switch (type.getAsInt()) {
-                                case Message.TYPE_MEDIA:
-                                    //服务器端不接收此类消息
-                                    break;
                                 case Message.TYPE_PAUSE:
                                     pause();
                                     break;
                                 case Message.TYPE_RESUME:
                                     play(mMedia, false);
-                                    break;
-                                case Message.TYPE_SYNC:
-                                    //服务器端不接受此类消息
-                                    break;
-                                case Message.TYPE_LIST:
-                                    //服务器端不接受此类消息
                                     break;
                                 case Message.TYPE_NEXT:
                                     moveToNext();
@@ -371,48 +377,6 @@ public class MusicServerService extends AbsMusicService implements WebSocket.Str
         // Starts the RTSP server
         this.startService(new Intent(this, RtspServer.class));
     }
-
-//    private void playAsServer(Media media) {
-//        if (media == null) {
-//            return;
-//        }
-//        if (mAudioPlayer == null) {
-//            initMediaPlayer();
-//        }
-//        if (mPlayingMedia != null && media.getSrc().equals(mPlayingMedia.getSrc()) && isBusy) {
-//            mAudioPlayer.start();
-//            registerTimeSeek();
-//            return;
-//        }
-//        mAudioPlayer.reset();
-//        Uri uri = Uri.parse(media.getSrc());
-//        try {
-//            mAudioPlayer.setDataSource(this, uri);
-//            mPlayingMedia = media;
-//            mAudioPlayer.prepareAsync(); // prepare async to not block main thread
-//            isBusy = false;
-//            mWifiLock.setReferenceCounted(false);
-//            mWifiLock.acquire();
-//
-//            // assign the song name to songName
-//            Intent intent = new Intent(this, RTSPActivity.class);
-//            intent.putExtra(Constant.PLAY_TYPE, "");
-//            PendingIntent pi = PendingIntent.getActivity(getApplicationContext(), 0,
-//                    intent,
-//                    PendingIntent.FLAG_UPDATE_CURRENT);
-//            Notification notification = new NotificationCompat.Builder(this)
-//                    .setContentIntent(pi)
-//                    .setLargeIcon(BitmapFactory.decodeFile(media.getImage()))
-//                    .setSmallIcon(R.drawable.ic_notification)
-//                    .setContentText(media.getTitle())
-//                    .setSubText(media.getArtist())
-//                    .build();
-//            startForeground(22, notification);
-//            registerTimeSeek();
-//        } catch (IOException e) {
-//            e.printStackTrace();
-//        }
-//    }
 
     @Nullable
     @Override

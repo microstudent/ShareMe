@@ -26,6 +26,7 @@ import com.leaves.app.shareme.bean.Message;
 import com.leaves.app.shareme.bean.Frame;
 import com.leaves.app.shareme.bean.Media;
 import com.leaves.app.shareme.gson.GsonUtils;
+import com.leaves.app.shareme.sync.SyncClock;
 import com.leaves.app.shareme.ui.activity.MainActivity;
 
 import net.majorkernelpanic.streaming.InputStream;
@@ -33,6 +34,7 @@ import net.majorkernelpanic.streaming.ReceiveSession;
 import net.majorkernelpanic.streaming.rtp.OnPCMDataAvailableListener;
 import net.majorkernelpanic.streaming.rtsp.RtspClient;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -53,12 +55,14 @@ public class MusicClientService extends AbsMusicService implements Runnable, Rts
     private static final String TAG = "MusicClientService";
 
     private static final boolean DEBUG = false;
-    private static final long MAX_SYNC_DELAY = 25;//最大不可忍受延迟，millsec
     private static final int MAX_FRAME_QUEUE = 200;
     private static final long BASE_RETRY_DELAY = 1000;
     private static final long MAX_RETRY_DELAY = 30000;
-    private static final long TARGET_BUFFER_MS = 120;
-    private static final long BUFFER_TOLERANCE_MS = 40;
+    private static final long RESYNC_THRESHOLD_MS = 150;
+    private static final int RESYNC_CONFIRM_COUNT = 3;
+    private static final long NTP_HEARTBEAT_MS = 2500;
+    private static final int NTP_BURST_COUNT = 6;
+    private static final long NTP_BURST_INTERVAL_MS = 120;
     private AudioTrack mAudioTrack;
     private ClientBinder mBinder;
     private ReceiveSession mSession;
@@ -69,13 +73,12 @@ public class MusicClientService extends AbsMusicService implements Runnable, Rts
     private WebSocket mConnectedWebSocket;
     private Gson mGson;
     private Thread mPlayThread;
-    private volatile long mPlayDelay;
-    private boolean needSync = true;
+    private final SyncClock mSyncClock = new SyncClock(14, RESYNC_THRESHOLD_MS);
+    private volatile long mAnchorServerTimeMs = -1;
+    private volatile long mAnchorTrackPosMs = 0;
+    private volatile int mConsecutiveDriftCount = 0;
+    private volatile long mLastCheckElapsedMs = 0;
     private MusicPlayerListener mMusicPlayerListener;
-    private long mInitDelay = -1;//服务器端与本地的elapsedRealtime差距
-    private long mInitRtpTime = -1;
-    private double mMsPerAACFrame;
-    private volatile long mPlayTimeToSync;
     private volatile long mPlayingRTPTime;
     private volatile long mLastQueuedRtpTime;
     private Disposable mPlayDisposable;
@@ -84,6 +87,15 @@ public class MusicClientService extends AbsMusicService implements Runnable, Rts
     private Handler mHandler;
     private int mRetryAttempt;
     private boolean mReconnectScheduled;
+    private final Runnable mNtpHeartbeatRunnable = new Runnable() {
+        @Override
+        public void run() {
+            sendNtpPing();
+            if (mHandler != null && mConnectedWebSocket != null) {
+                mHandler.postDelayed(this, NTP_HEARTBEAT_MS);
+            }
+        }
+    };
     private final Runnable mReconnectRunnable = new Runnable() {
         @Override
         public void run() {
@@ -169,8 +181,34 @@ public class MusicClientService extends AbsMusicService implements Runnable, Rts
                                     }
                                 });
                         webSocket.setStringCallback(MusicClientService.this);
+                        startNtpSyncLoop();
                     }
                 });
+    }
+
+    private void sendNtpPing() {
+        if (mConnectedWebSocket == null) {
+            return;
+        }
+        long t0 = SystemClock.elapsedRealtime();
+        mConnectedWebSocket.send(mGson.toJson(new Message<>(Message.TYPE_NTP_PING, Collections.singletonList(t0))));
+    }
+
+    private void startNtpSyncLoop() {
+        if (mHandler == null) {
+            return;
+        }
+        mSyncClock.reset();
+        mHandler.removeCallbacks(mNtpHeartbeatRunnable);
+        for (int i = 0; i < NTP_BURST_COUNT; i++) {
+            mHandler.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    sendNtpPing();
+                }
+            }, i * NTP_BURST_INTERVAL_MS);
+        }
+        mHandler.postDelayed(mNtpHeartbeatRunnable, NTP_HEARTBEAT_MS);
     }
 
     private void scheduleReconnect() {
@@ -225,7 +263,7 @@ public class MusicClientService extends AbsMusicService implements Runnable, Rts
         if (mMusicPlayerListener != null) {
             mMusicPlayerListener.onMusicStart(mMedia);
         }
-        needSync = true;
+        mConsecutiveDriftCount = 0;
     }
 
     @Override
@@ -265,8 +303,9 @@ public class MusicClientService extends AbsMusicService implements Runnable, Rts
         if (mFrameQueue != null) {
             mFrameQueue.clear();
         }
-        mPlayDelay = 0;
-        mInitDelay = -1;
+        mAnchorServerTimeMs = -1;
+        mAnchorTrackPosMs = 0;
+        mConsecutiveDriftCount = 0;
         init();
     }
 
@@ -316,7 +355,6 @@ public class MusicClientService extends AbsMusicService implements Runnable, Rts
                     }
                 });
         mConfig = config;
-        mMsPerAACFrame = (double) 1024 * 1000 / mConfig.sampleRate;
     }
 
     @Override
@@ -350,25 +388,11 @@ public class MusicClientService extends AbsMusicService implements Runnable, Rts
     }
 
 
-    public void onSyncDataAvailable(long ntpTime, long playTime) {
-        //rtpTime换算
-//        Log.d(TAG, "do sync ntp =  " + ntpTime + "millsec,while rtp ts = " + rtpTs + ",and current rtp ts = " + mCurrentRtpTime);
-
-        if (playTime > 0) {
-            long localElapsed = SystemClock.elapsedRealtime();
-            if (mInitDelay == -1) {
-                mInitDelay = localElapsed - ntpTime;
-            } else {
-                long serverTimeAtLocal = playTime + (localElapsed - mInitDelay - ntpTime);
-                mPlayDelay = getCurrentPosition() - serverTimeAtLocal;
-                mPlayTimeToSync = serverTimeAtLocal;
-            }
-
-            if (Math.abs(mPlayDelay) > MAX_SYNC_DELAY) {
-                needSync = true;
-            }
+    public void onSyncDataAvailable(long serverElapsedMs, long playTimeMs) {
+        if (playTimeMs > 0) {
+            mAnchorServerTimeMs = serverElapsedMs;
+            mAnchorTrackPosMs = playTimeMs;
         }
-//        mSyncTimer.schedule(new SyncTask(rtpTime), new Date(ntpTime));
     }
 
 
@@ -414,9 +438,17 @@ public class MusicClientService extends AbsMusicService implements Runnable, Rts
                 case Message.TYPE_SYNC:
                     Message<List<Long>> syncMessage = GsonUtils.fromJsonArray(mGson, s, Long.class);
                     List<Long> times = syncMessage.getObject();
-                    long ntpTime = times.get(0);
-                    long playTime = times.get(1);
-                    onSyncDataAvailable(ntpTime, playTime);
+                    if (times != null && times.size() >= 2) {
+                        onSyncDataAvailable(times.get(0), times.get(1));
+                    }
+                    break;
+                case Message.TYPE_NTP_PONG:
+                    Message<List<Long>> pongMessage = GsonUtils.fromJsonArray(mGson, s, Long.class);
+                    List<Long> pong = pongMessage.getObject();
+                    if (pong != null && pong.size() >= 3) {
+                        long t3 = SystemClock.elapsedRealtime();
+                        mSyncClock.recordSample(pong.get(0), pong.get(1), pong.get(2), t3);
+                    }
                     break;
                 case Message.TYPE_LIST:
                     Message<List<Media>> listMessage = GsonUtils.fromJsonArray(mGson, s, Media.class);
@@ -431,16 +463,13 @@ public class MusicClientService extends AbsMusicService implements Runnable, Rts
         try {
             while (!Thread.interrupted()) {
                 if (mAudioTrack != null && mAudioTrack.getPlayState() == AudioTrack.PLAYSTATE_PLAYING) {
-                    doSyncIfNeeded();
+                    resyncIfSustainedDrift();
                     Frame frame = mFrameQueue.poll();
                     if (frame != null && mAudioTrack.getState() == AudioTrack.STATE_INITIALIZED) {
                         mPlayingRTPTime = frame.getRtpTime();
-//                    Log.d(TAG, "getFramePlayTime(frame):" + getFramePlayTime(frame));
-//                    Log.d(TAG, "mPlayingRTPTime:" + mPlayingRTPTime);
-//                playSilentIfNeeded(frame.getRtpTime());
                         mAudioTrack.write(frame.getPCMData(), 0, frame.getPCMData().length);
                     } else {
-                        needSync = true;
+                        Thread.sleep(5);
                     }
                 } else {
                     Thread.sleep(20);
@@ -469,57 +498,39 @@ public class MusicClientService extends AbsMusicService implements Runnable, Rts
 //        }
     }
 
-    private void doSyncIfNeeded() throws InterruptedException {
-        if (needSync) {
-            if (mPlayDelay > 0) {
-                long sleepMs = Math.min(mPlayDelay, 200);
-                //播放进度比服务端快，沉睡一段时间以同步
-                Log.w(TAG, "sleep " + sleepMs + " millsec for sync");
-                Thread.sleep(sleepMs);
-            } else if (mPlayDelay < 0) {
-                Log.w(TAG, "skipping " + mPlayDelay + " millsec for sync");
-                //播放速度比服务器慢，要快进
-                Frame frame;
-                while (true) {
-                    if (!mFrameQueue.isEmpty()) {
-                        frame = mFrameQueue.peek();
-                        if (getFramePlayTime(frame) < mPlayTimeToSync) {
-                            mFrameQueue.poll();
-                        } else {
-                            break;
-                        }
-                    } else {
-                        break;
-                    }
-                }
-            }
-            needSync = Math.abs(mPlayDelay) > MAX_SYNC_DELAY;
-            mPlayDelay = 0;
+    /**
+     * First-principles gentle health check:
+     * Only resync if drift exceeds RESYNC_THRESHOLD_MS for RESYNC_CONFIRM_COUNT consecutive seconds.
+     * Avoids aggressive sleep/drop-frame oscillation and audio stutter.
+     */
+    private void resyncIfSustainedDrift() {
+        if (!mSyncClock.hasSamples() || mAnchorServerTimeMs < 0) {
+            return;
         }
-        long bufferedMs = getBufferedMs();
-        if (bufferedMs > TARGET_BUFFER_MS + BUFFER_TOLERANCE_MS) {
-            Frame frame;
-            while (!mFrameQueue.isEmpty()) {
-                frame = mFrameQueue.peek();
-                if (getFramePlayTime(frame) < getCurrentPosition() + TARGET_BUFFER_MS) {
-                    mFrameQueue.poll();
-                } else {
-                    break;
-                }
-            }
-        } else if (bufferedMs < TARGET_BUFFER_MS - BUFFER_TOLERANCE_MS) {
-            long sleepMs = Math.min(TARGET_BUFFER_MS - bufferedMs, 60);
-            Thread.sleep(sleepMs);
+        long now = SystemClock.elapsedRealtime();
+        if (now - mLastCheckElapsedMs < 1000L) {
+            return;
         }
-    }
+        mLastCheckElapsedMs = now;
 
-    private long getBufferedMs() {
-        long last = mLastQueuedRtpTime;
-        long playing = mPlayingRTPTime;
-        if (last <= 0 || playing <= 0 || last <= playing) {
-            return 0;
+        long expectedMs = mSyncClock.computeExpectedPositionMs(mAnchorServerTimeMs, mAnchorTrackPosMs, true, now);
+        long localMs = getCurrentPosition();
+        if (mSyncClock.needsResync(localMs, expectedMs)) {
+            mConsecutiveDriftCount++;
+            if (mConsecutiveDriftCount >= RESYNC_CONFIRM_COUNT) {
+                mConsecutiveDriftCount = 0;
+                if (localMs < expectedMs) {
+                    // Only catch up cleanly by dropping stale buffered frames
+                    Frame frame;
+                    while ((frame = mFrameQueue.peek()) != null && getFramePlayTime(frame) < expectedMs) {
+                        mFrameQueue.poll();
+                    }
+                    Log.w(TAG, "resync catch-up to " + expectedMs + "ms (was " + localMs + "ms)");
+                }
+            }
+        } else {
+            mConsecutiveDriftCount = 0;
         }
-        return (last - playing) / 1000;
     }
 
     @Override
@@ -564,6 +575,9 @@ public class MusicClientService extends AbsMusicService implements Runnable, Rts
     @Override
     public void onDestroy() {
         cancelReconnect();
+        if (mHandler != null) {
+            mHandler.removeCallbacksAndMessages(null);
+        }
         super.onDestroy();
     }
 

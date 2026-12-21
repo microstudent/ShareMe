@@ -14,6 +14,8 @@ public class Message<T> {
     public static final int TYPE_MEDIA = 5;
     public static final int TYPE_RESUME = 6;
     public static final int TYPE_SYNC = 7;
+    public static final int TYPE_NTP_PING = 8;
+    public static final int TYPE_NTP_PONG = 9;
 
     private int type;
     private T object;
