@@ -87,7 +87,7 @@ public class MusicServerService extends AbsMusicService implements WebSocket.Str
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (mCompositeDisposable == null || !mCompositeDisposable.isDisposed()) {
+        if (mCompositeDisposable == null || mCompositeDisposable.isDisposed()) {
             mCompositeDisposable = new CompositeDisposable();
         }
         //先建立webSocket服务器，通知client连接
@@ -110,12 +110,14 @@ public class MusicServerService extends AbsMusicService implements WebSocket.Str
         mAsyncHttpServer.addAction(AsyncHttpGet.METHOD, "/cover", new HttpServerRequestCallback() {
             @Override
             public void onRequest(AsyncHttpServerRequest request, AsyncHttpServerResponse response) {
-                if (!TextUtils.isEmpty(mMedia.getImage())) {
+                if (mMedia != null && !TextUtils.isEmpty(mMedia.getImage())) {
                     File file = new File(mMedia.getImage());
                     if (file.exists()) {
                         response.sendFile(file);
+                        return;
                     }
                 }
+                response.code(404).end();
             }
         });
         mAsyncHttpServer.listen(Constant.WebSocket.PORT);
@@ -185,7 +187,7 @@ public class MusicServerService extends AbsMusicService implements WebSocket.Str
                         return false;
                     }
                 }).create();
-        if (mCompositeDisposable == null || !mCompositeDisposable.isDisposed()) {
+        if (mCompositeDisposable == null || mCompositeDisposable.isDisposed()) {
             mCompositeDisposable = new CompositeDisposable();
         }
         mAudioPlayer = new AudioPlayer(this); // initialize it here

@@ -93,14 +93,18 @@ public class MediaNotificationManager extends BroadcastReceiver {
         mNotificationManager = NotificationManagerCompat.from(service);
 
         String pkg = mService.getPackageName();
+        int pendingFlags = PendingIntent.FLAG_CANCEL_CURRENT;
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+            pendingFlags |= PendingIntent.FLAG_IMMUTABLE;
+        }
         mPauseIntent = PendingIntent.getBroadcast(mService, REQUEST_CODE,
-                new Intent(ACTION_PAUSE).setPackage(pkg), PendingIntent.FLAG_CANCEL_CURRENT);
+                new Intent(ACTION_PAUSE).setPackage(pkg), pendingFlags);
         mPlayIntent = PendingIntent.getBroadcast(mService, REQUEST_CODE,
-                new Intent(ACTION_PLAY).setPackage(pkg), PendingIntent.FLAG_CANCEL_CURRENT);
+                new Intent(ACTION_PLAY).setPackage(pkg), pendingFlags);
         mPreviousIntent = PendingIntent.getBroadcast(mService, REQUEST_CODE,
-                new Intent(ACTION_PREV).setPackage(pkg), PendingIntent.FLAG_CANCEL_CURRENT);
+                new Intent(ACTION_PREV).setPackage(pkg), pendingFlags);
         mNextIntent = PendingIntent.getBroadcast(mService, REQUEST_CODE,
-                new Intent(ACTION_NEXT).setPackage(pkg), PendingIntent.FLAG_CANCEL_CURRENT);
+                new Intent(ACTION_NEXT).setPackage(pkg), pendingFlags);
 
         // Cancel all notifications to handle the case where the Service was killed and
         // restarted by the system.

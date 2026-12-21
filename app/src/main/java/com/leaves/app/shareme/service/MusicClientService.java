@@ -381,14 +381,15 @@ public class MusicClientService extends AbsMusicService implements Runnable, Rts
      * 非主线程
      */
     @Override
-    public void onStringAvailable(String s) {
-        Observable.just(s).observeOn(AndroidSchedulers.mainThread())
-                .subscribe(new Consumer<String>() {
-                    @Override
-                    public void accept(String s) throws Exception {
-                        handleMessage(s);
-                    }
-                });
+    public void onStringAvailable(final String s) {
+        if (mHandler != null) {
+            mHandler.post(new Runnable() {
+                @Override
+                public void run() {
+                    handleMessage(s);
+                }
+            });
+        }
     }
 
     private void handleMessage(String s) {
@@ -471,9 +472,10 @@ public class MusicClientService extends AbsMusicService implements Runnable, Rts
     private void doSyncIfNeeded() throws InterruptedException {
         if (needSync) {
             if (mPlayDelay > 0) {
+                long sleepMs = Math.min(mPlayDelay, 200);
                 //播放进度比服务端快，沉睡一段时间以同步
-                Log.w(TAG, "sleep " + mPlayDelay + " millsec for sync");
-                Thread.sleep(mPlayDelay);
+                Log.w(TAG, "sleep " + sleepMs + " millsec for sync");
+                Thread.sleep(sleepMs);
             } else if (mPlayDelay < 0) {
                 Log.w(TAG, "skipping " + mPlayDelay + " millsec for sync");
                 //播放速度比服务器慢，要快进

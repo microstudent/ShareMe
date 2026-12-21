@@ -125,9 +125,13 @@ public abstract class AbsMusicService extends Service {
     public abstract AbsMusicServiceBinder getBinder();
 
     private void showNotification(Bitmap cover) {
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+            flags |= PendingIntent.FLAG_IMMUTABLE;
+        }
         PendingIntent pi = PendingIntent.getActivity(getApplicationContext(), 0,
                 getNotificationIntent(),
-                PendingIntent.FLAG_UPDATE_CURRENT);
+                flags);
         RemoteViews remoteViews = new RemoteViews(getPackageName(), R.layout.layout_notification);
         remoteViews.setTextViewText(R.id.tv_title, mMedia.getTitle());
         remoteViews.setTextViewText(R.id.tv_sub_title, mMedia.getArtist());

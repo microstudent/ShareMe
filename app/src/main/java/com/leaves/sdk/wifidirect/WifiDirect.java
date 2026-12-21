@@ -94,6 +94,7 @@ public class WifiDirect implements IWifiDirect, WifiDirectReceiver.OnWifiDirectS
     }
 
     public void discover() {
+        isServiceDiscovered = false;
         setupServiceDiscovery();
         mDiscoverSubject = PublishSubject.create();
         mDiscoverSubject.subscribe(new Consumer<Integer>() {
@@ -185,7 +186,10 @@ public class WifiDirect implements IWifiDirect, WifiDirectReceiver.OnWifiDirectS
     @Override
     public void stopDiscover() {
         isServiceDiscovered = true;
-        mDisposables.dispose();
+        if (mDisposables != null && !mDisposables.isDisposed()) {
+            mDisposables.dispose();
+        }
+        mDisposables = new CompositeDisposable();
     }
 
     @Override

@@ -219,7 +219,7 @@ class MainActivity : AppCompatActivity(), OnNumberClickListener, BottomSheetFrag
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
             R.id.action_exit -> {
-                System.exit(0)
+                finishAffinity()
                 return true
             }
             R.id.action_setting -> {
@@ -244,7 +244,9 @@ class MainActivity : AppCompatActivity(), OnNumberClickListener, BottomSheetFrag
     override fun onBehaviorClick(@IdRes id: Int, view: View) {
         if (id == R.id.bt_list) {
             if (mMusicFragment.isConnectionAlive) {
-                switchFragment(AudioListFragment.TAG, mAudioListFragment, AudioListFragment.TAG, 0, false)
+                if (!mAudioListFragment.isAdded) {
+                    mAudioListFragment.show(mFragmentManager, AudioListFragment.TAG)
+                }
             } else {
                 showToast("未能连接服务端/客户端")
             }
