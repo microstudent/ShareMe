@@ -12,7 +12,6 @@ if (queryWsUrl && /^wss?:\/\//i.test(queryWsUrl)) {
 }
 
 const state = {
-  mode: 'lan',
   pin: '',
   roomPin: null,
   role: 'client',
@@ -54,18 +53,6 @@ function updatePinUI() {
   slots.forEach((slot, i) => {
     slot.textContent = state.pin[i] || '';
   });
-}
-
-function setMode(mode) {
-  state.mode = mode;
-  $('modeLanBtn').classList.toggle('active', mode === 'lan');
-  $('modeBrowserBtn').classList.toggle('active', mode === 'browser');
-  $('modeHint').textContent =
-    mode === 'lan'
-      ? remoteWsUrl
-        ? `已连接云端信令服务（硬件时钟锁相）：${remoteWsUrl}`
-        : '同 Wi-Fi / 热点设备输入相同口令自动配对，先加入者自动成为 Host'
-      : '纯前端零后端模式：在同一浏览器打开两个标签页，输入相同 4 位口令即可体验同步';
 }
 
 function renderPeers() {
@@ -151,8 +138,8 @@ function publishHostState(isPlaying, trackPosSec = null) {
 
   if (!isPlaying) {
     audioEngine.pauseAt(pos);
-  } else if (!(state.mode === 'lan' && remoteWsUrl)) {
-    // In local LAN / BroadcastChannel mode, messages aren't echoed back to sender
+  } else if (!remoteWsUrl) {
+    // In local LAN mode, server.mjs doesn't echo sync_state back to sender
     audioEngine.scheduleAt(anchor.track, anchor.anchorServerTime, anchor.anchorTrackPos, (t) =>
       syncEngine.toServerNow(t)
     );
@@ -257,7 +244,7 @@ function handleTransportMessage(msg) {
   }
 
   if (msg.type === 'sync_state') {
-    if (state.role !== 'host' || (state.mode === 'lan' && remoteWsUrl)) {
+    if (state.role !== 'host' || remoteWsUrl) {
       applyAnchor(msg.state);
     }
     return;
@@ -282,9 +269,7 @@ function handleTransportMessage(msg) {
 }
 
 function sendNtpPing() {
-  if (state.mode === 'lan' || state.role !== 'host') {
-    transport.send({ type: 'ntp_ping', id: ++state.pingSeq, t0: performance.now() });
-  }
+  transport.send({ type: 'ntp_ping', id: ++state.pingSeq, t0: performance.now() });
 }
 
 function startLoops() {
@@ -356,7 +341,7 @@ async function joinRoom(pin) {
   audioEngine.ensureContext(); // unlock audio on user gesture
   $('pairStatus').textContent = `正在加入房间 ${pin}...`;
   try {
-    await transport.connect(state.mode, pin, deviceName, remoteWsUrl);
+    await transport.connect(pin, deviceName, remoteWsUrl);
   } catch (err) {
     $('pairStatus').textContent = err.message || '连接失败';
     state.pin = '';
@@ -397,8 +382,6 @@ function setLatencyCompensation(ms) {
 }
 
 // Event bindings
-$('modeLanBtn').addEventListener('click', () => setMode('lan'));
-$('modeBrowserBtn').addEventListener('click', () => setMode('browser'));
 $('dialpad').addEventListener('click', (e) => {
   const btn = e.target.closest('button[data-key]');
   if (btn) handleDialKey(btn.dataset.key);
@@ -469,7 +452,7 @@ $('fileInput').addEventListener('change', async (e) => {
   await audioEngine.setExternalBuffer(id, ab.slice(0));
 
   let url = '';
-  if (state.mode === 'lan' && !remoteWsUrl) {
+  if (!remoteWsUrl) {
     try {
       const resp = await fetch(
         `/api/audio?room=${encodeURIComponent(state.roomPin || '0000')}&name=${encodeURIComponent(file.name)}`,
@@ -492,17 +475,10 @@ $('fileInput').addEventListener('change', async (e) => {
   e.target.value = '';
 });
 
-// Initialize mode & UI
+// Initialize UI
 setLatencyCompensation(Number.isFinite(savedLatency) ? savedLatency : 0);
-if (
-  !remoteWsUrl &&
-  (location.protocol === 'file:' ||
-    location.hostname.endsWith('github.io') ||
-    location.pathname.includes('/playground/'))
-) {
-  setMode('browser');
-} else {
-  setMode('lan');
-}
+$('modeHint').textContent = remoteWsUrl
+  ? `已连接云端信令服务（硬件时钟锁相）：${remoteWsUrl}`
+  : '同 Wi-Fi / 热点设备输入相同口令自动配对，先加入者自动成为 Host';
 renderPlaylist();
 updateNowPlayingUI();
